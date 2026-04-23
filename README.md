@@ -80,3 +80,9 @@ http://SEU_IP:3000
 Exemplo:
 
 http://192.168.0.105:3000
+
+
+
+## 📜 Licença
+
+Este projeto está sob a licença MIT.

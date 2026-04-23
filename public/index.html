@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>VRP</title>
+
+<style>
+body{margin:0;background:#0e141b;color:white;font-family:sans-serif}
+header{padding:15px;background:#16202d;display:flex;justify-content:space-between}
+header input{padding:8px;border:none;border-radius:6px}
+
+.container{padding:15px}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,180px);
+  gap:15px;
+}
+
+.card{background:#16202d;padding:10px;border-radius:10px}
+.card img{width:100%;border-radius:8px}
+
+.title{font-size:13px}
+.meta{font-size:11px;opacity:.7}
+
+button{
+  width:100%;
+  margin-top:5px;
+  padding:6px;
+  border:none;
+  border-radius:6px;
+  color:white;
+}
+
+.download{background:#1f6feb}
+.progress{height:4px;background:#1f6feb;width:0%}
+
+.adb-box{
+  margin-bottom:15px;
+  padding:10px;
+  background:#16202d;
+  border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h3>VRP</h3>
+  <input id="search" placeholder="Buscar...">
+</header>
+
+<div class="container">
+
+<div class="adb-box">
+<div id="adbStatus">🔄 ADB...</div>
+<input id="ip" placeholder="IP">
+<input id="port" placeholder="Porta">
+<button onclick="connectADB()">Conectar</button><br><br>
+<input id="pairIp" placeholder="IP">
+<input id="pairPort" placeholder="Porta Pair">
+<input id="pairCode" placeholder="Código">
+<button onclick="pairADB()">Pair</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+</div>
+
+<script>
+let ALL=[]
+
+function getVersion(r){
+  const m=r.match(/v[0-9\.\+]+/i)
+  return m?m[0]:''
+}
+
+async function updateADB(){
+  const r=await fetch('/adb-status')
+  const j=await r.json()
+  adbStatus.innerText=j.connected?"🟢 Conectado":"🔴 Desconectado"
+}
+setInterval(updateADB,3000)
+updateADB()
+
+async function connectADB(){
+  const r=await fetch(`/adb-connect?ip=${ip.value}&port=${port.value}`)
+  alert((await r.json()).output)
+}
+
+async function pairADB(){
+  const r=await fetch(`/adb-pair?ip=${pairIp.value}&port=${pairPort.value}&code=${pairCode.value}`)
+  alert((await r.json()).output)
+}
+
+async function load(){
+  const r=await fetch('/games')
+  ALL=await r.json()
+  render(ALL)
+}
+
+function render(list){
+  grid.innerHTML=''
+  list.slice(0,100).forEach(g=>grid.appendChild(card(g)))
+}
+
+function card(g){
+  const div=document.createElement('div')
+  div.className='card'
+
+  div.innerHTML=`
+    <img src="/thumbs/${g.packageName}.jpg">
+    <div class="title">${g.name}</div>
+    <div class="meta">${getVersion(g.release)}</div>
+    <div class="meta size">📦 ...</div>
+    <button class="download">Baixar</button>
+    <div class="progress"></div>
+  `
+
+  const btn=div.querySelector('.download')
+  const progress=div.querySelector('.progress')
+  const sizeEl=div.querySelector('.size')
+
+  fetch(`/size?name=${encodeURIComponent(g.release)}`)
+    .then(r=>r.json())
+    .then(d=> sizeEl.innerText="📦 "+d.size)
+
+  btn.onclick=async ()=>{
+    await fetch(`/queue?name=${encodeURIComponent(g.release)}`)
+
+    const ev=new EventSource(`/status?name=${encodeURIComponent(g.release)}`)
+
+    ev.onmessage=e=>{
+      const d=JSON.parse(e.data)
+
+      if(d.stage==="queue") btn.innerText="Fila"
+      if(d.stage==="download"){
+        btn.innerText=d.progress+"%"
+        progress.style.width=d.progress+"%"
+      }
+      if(d.stage==="extract") btn.innerText="Extraindo"
+      if(d.stage==="install") btn.innerText="Instalando"
+      if(d.stage==="obb") btn.innerText="OBB"
+      if(d.stage==="done") btn.innerText="✔"
+      if(d.stage==="error") btn.innerText="Erro"
+    }
+  }
+
+  return div
+}
+
+search.oninput=()=>{
+  const q=search.value.toLowerCase()
+  render(ALL.filter(g=>g.name.toLowerCase().includes(q)))
+}
+
+load()
+</script>
+
+</body>
+</html>
